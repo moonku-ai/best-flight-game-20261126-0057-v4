@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Aurora Mail: Polar Night Run</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><text y='13' font-size='13'>✈</text></svg>">
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #0b1026; font-family: "Segoe UI", system-ui, sans-serif; color: #e8f1ff; }
+  #game { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
+  #status { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .panel { position: fixed; background: rgba(8, 14, 34, 0.72); border: 1px solid rgba(165, 216, 255, 0.25); border-radius: 10px; padding: 8px 12px; backdrop-filter: blur(3px); }
+  .label { font-size: 10px; letter-spacing: 0.12em; color: #8fb8dd; text-transform: uppercase; }
+  .value { font-size: 20px; font-weight: 700; color: #ffffff; font-variant-numeric: tabular-nums; }
+  .unit { font-size: 11px; color: #8fb8dd; }
+  #scorePanel { top: 10px; left: 10px; min-width: 170px; }
+  #scorePanel .value { font-size: 26px; color: #5df2a6; }
+  #combo { color: #ffb454; font-weight: 700; }
+  #banner { top: 10px; left: 50%; transform: translateX(-50%); text-align: center; min-width: 320px; }
+  #banner .obj { font-size: 16px; font-weight: 700; color: #ffffff; }
+  #banner .sub { font-size: 12px; color: #a5d8ff; }
+  #feed { top: 86px; left: 50%; transform: translateX(-50%); background: transparent; border: none; padding: 0; text-align: center; pointer-events: none; }
+  #feed div { background: rgba(8, 14, 34, 0.8); border: 1px solid rgba(93, 242, 166, 0.35); border-radius: 6px; padding: 3px 10px; margin-top: 4px; font-size: 13px; color: #d8ffe9; display: inline-block; }
+  #mapPanel { top: 10px; right: 10px; text-align: center; }
+  #mapPanel canvas { display: block; }
+  #instruments { left: 10px; bottom: 10px; min-width: 300px; }
+  #instruments .row { display: flex; gap: 18px; }
+  #instruments .bar { height: 8px; background: #16233f; border-radius: 4px; overflow: hidden; margin-top: 3px; }
+  #instruments .bar i { display: block; height: 100%; background: #2dd4bf; }
+  #instruments .bar.fuel i { background: #ffb454; }
+  #instruments .bar.dmg i { background: #ff6b6b; }
+  #checklist { right: 10px; bottom: 10px; min-width: 230px; font-size: 13px; }
+  #checklist .done { color: #5df2a6; }
+  #checklist .now { color: #ffb454; font-weight: 700; }
+  #checklist .todo { color: #8fb8dd; }
+  #attitudePanel { right: 10px; bottom: 190px; text-align: center; }
+  #help { position: fixed; left: 50%; bottom: 10px; transform: translateX(-50%); width: max-content; max-width: calc(100vw - 20px); font-size: 11px; color: #8fb8dd; background: rgba(8, 14, 34, 0.55); border: none; padding: 4px 10px; border-radius: 6px; text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #center { position: fixed; left: 50%; top: 42%; transform: translate(-50%, -50%); text-align: center; pointer-events: none; display: none; }
+  #center .big { font-size: 44px; font-weight: 800; color: #ffffff; text-shadow: 0 2px 18px rgba(93, 242, 166, 0.6); }
+  #center .small { font-size: 16px; color: #a5d8ff; margin-top: 6px; }
+  #center .keys { margin-top: 14px; font-size: 13px; color: #d8e8ff; background: rgba(8, 14, 34, 0.8); border: 1px solid rgba(165, 216, 255, 0.3); border-radius: 8px; padding: 8px 14px; display: inline-block; pointer-events: auto; cursor: pointer; }
+  #debug { position: fixed; left: 10px; top: 120px; background: rgba(0, 0, 0, 0.75); color: #7df9c0; font: 11px monospace; padding: 8px; border-radius: 6px; display: none; white-space: pre; }
+</style>
+<script type="importmap">
+{ "imports": { "three": "./vendor/three.module.min.js" } }
+</script>
+</head>
+<body>
+<canvas id="game" aria-label="Aurora Mail: Polar Night Run. Fly the mail plane through aurora gates, drop supplies, rescue a scientist and land."></canvas>
+<p id="status" role="status" aria-live="polite"></p>
+
+<div id="scorePanel" class="panel">
+  <div class="label">Score</div>
+  <div class="value" id="score">0</div>
+  <div><span id="combo">x1.0</span> &nbsp;<span class="label">Time</span> <span id="time" style="font-variant-numeric: tabular-nums">0:00</span></div>
+</div>
+
+<div id="banner" class="panel">
+  <div class="obj" id="objective">Take off from Base Selatan</div>
+  <div class="sub" id="subobjective">Full throttle, gentle pull up past 32 m/s</div>
+</div>
+<div id="feed"></div>
+
+<div id="mapPanel" class="panel">
+  <div class="label">Arctic chart</div>
+  <canvas id="minimap" width="170" height="220"></canvas>
+  <canvas id="radar" width="170" height="46"></canvas>
+  <div class="label">Weather radar</div>
+</div>
+
+<div id="instruments" class="panel">
+  <div class="row">
+    <div><div class="label">Airspeed</div><div class="value"><span id="speed">0</span> <span class="unit">m/s</span></div></div>
+    <div><div class="label">Altitude</div><div class="value"><span id="alt">0</span> <span class="unit">m</span></div></div>
+    <div><div class="label">Heading</div><div class="value"><span id="heading">000</span> <span class="unit">deg</span></div></div>
+    <div><div class="label">Climb</div><div class="value"><span id="vsi">0</span> <span class="unit">m/s</span></div></div>
+  </div>
+  <div class="row" style="margin-top:6px">
+    <div style="flex:1"><div class="label">Throttle <span id="thr">0%</span></div><div class="bar"><i id="thrBar" style="width:0%"></i></div></div>
+    <div style="flex:1"><div class="label">Fuel <span id="fuel">130</span></div><div class="bar fuel"><i id="fuelBar" style="width:100%"></i></div></div>
+    <div style="flex:1"><div class="label">Damage</div><div class="bar dmg"><i id="dmgBar" style="width:0%"></i></div></div>
+  </div>
+  <div class="row" style="margin-top:6px">
+    <div><div class="label">Cargo</div><div class="value" id="cargo" style="font-size:16px">3 crates</div></div>
+    <div><div class="label">Passenger</div><div class="value" id="pax" style="font-size:16px">none</div></div>
+  </div>
+</div>
+
+<div id="checklist" class="panel">
+  <div class="label">Sortie checklist</div>
+  <div id="stages"></div>
+</div>
+
+<div id="attitudePanel" class="panel">
+  <div class="label">Attitude</div>
+  <canvas id="attitude" width="120" height="120"></canvas>
+</div>
+
+<div id="help">Arrows pitch and bank &middot; W/S throttle &middot; Space airbrake &middot; X drop cargo &middot; C camera &middot; A autopilot &middot; P pause &middot; R restart &middot; M mute</div>
+<div id="center"><div class="big" id="centerBig"></div><div class="small" id="centerSmall"></div><div class="keys" id="centerKeys">Press R to fly again</div></div>
+<div id="debug"></div>
+
+<script type="module" src="./src/main.js"></script>
+</body>
+</html>
